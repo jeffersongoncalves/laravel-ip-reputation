@@ -17,10 +17,13 @@ class CheckCommand extends Command
 
     public function handle(IpReputation $reputations): int
     {
-        $driver = $this->option('driver') ?: null;
+        // input->get*() is mixed on every Laravel version; argument()/option() types differ between them.
+        $driver = $this->input->getOption('driver');
+        $driver = is_string($driver) && $driver !== '' ? $driver : null;
+        $ip = $this->input->getArgument('ip');
 
         try {
-            $reputation = $reputations->check((string) $this->argument('ip'), (bool) $this->option('fresh'), $driver);
+            $reputation = $reputations->check(is_string($ip) ? $ip : '', $this->input->getOption('fresh') === true, $driver);
         } catch (InvalidArgumentException|QuotaExceeded $e) {
             $this->components->error($e->getMessage());
 
