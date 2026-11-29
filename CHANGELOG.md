@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.1.0 - 2026-11-29
+
+Six drivers next to VirusTotal, all answering with the same `Reputation`:
+
+- `abuseipdb` — `abuseConfidenceScore` (malicious from `threshold`, 75), 1,000 checks/day free. `AbuseIpDbDriver::report()` reports an IP on its own `report_limits` quota.
+- `greynoise` — internet scanner classification; benign scanners and known business services count as harmless.
+- `otx` — AlienVault OTX pulses listing the IP; allowlisted IPs count as harmless.
+- `shodan` — Shodan InternetDB (no key): open ports and CVEs, `malicious_tags` configurable.
+- `ipqualityscore` — `fraud_score` (malicious from 90, suspicious from 75), 1,000 lookups free.
+- `crowdsec` — CrowdSec CTI reputation, behaviors and classifications.
+
+Also:
+
+- Shared `Drivers\HttpDriver` base: API key check, per-driver quota, 429 → `QuotaExceeded` with the provider's `Retry-After`, 404 (IP never seen) read as clean.
+- `Reputation::$tags`: Tor/VPN/proxy flags, behaviors, ports, CVEs.
+- `VirusTotalDriver` now extends `HttpDriver`: its constructor changed (only matters if you built it by hand instead of through the manager).
+
 ## 1.0.0 - 2026-11-28
 
 First release.
