@@ -25,6 +25,7 @@ final class Reputation
      * @param  int|null  $score  provider's community score (VirusTotal: negative = bad), null when unknown
      * @param  CarbonImmutable|null  $analyzedAt  when the provider last analyzed the IP
      * @param  CarbonImmutable  $checkedAt  when we asked the provider
+     * @param  list<string>  $tags  provider labels: tor, vpn, a behavior, an actor, a CVE...
      */
     public function __construct(
         public readonly string $ip,
@@ -40,6 +41,7 @@ final class Reputation
         public readonly ?string $network,
         public readonly ?CarbonImmutable $analyzedAt,
         public readonly CarbonImmutable $checkedAt,
+        public readonly array $tags = [],
     ) {}
 
     public function isMalicious(int $threshold = 1): bool
@@ -79,6 +81,7 @@ final class Reputation
             'network' => $this->network,
             'analyzed_at' => $this->analyzedAt?->toIso8601String(),
             'checked_at' => $this->checkedAt->toIso8601String(),
+            'tags' => $this->tags,
         ];
     }
 
@@ -99,6 +102,7 @@ final class Reputation
             network: isset($data['network']) ? (string) $data['network'] : null,
             analyzedAt: isset($data['analyzed_at']) ? CarbonImmutable::parse((string) $data['analyzed_at']) : null,
             checkedAt: CarbonImmutable::parse((string) $data['checked_at']),
+            tags: array_values(array_map('strval', (array) ($data['tags'] ?? []))),
         );
     }
 }

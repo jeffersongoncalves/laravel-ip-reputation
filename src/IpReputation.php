@@ -9,6 +9,13 @@ use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Support\Manager;
 use InvalidArgumentException;
 use JeffersonGoncalves\IpReputation\Contracts\Driver;
+use JeffersonGoncalves\IpReputation\Drivers\AbuseIpDbDriver;
+use JeffersonGoncalves\IpReputation\Drivers\CrowdSecDriver;
+use JeffersonGoncalves\IpReputation\Drivers\GreyNoiseDriver;
+use JeffersonGoncalves\IpReputation\Drivers\HttpDriver;
+use JeffersonGoncalves\IpReputation\Drivers\IpQualityScoreDriver;
+use JeffersonGoncalves\IpReputation\Drivers\OtxDriver;
+use JeffersonGoncalves\IpReputation\Drivers\ShodanDriver;
 use JeffersonGoncalves\IpReputation\Drivers\VirusTotalDriver;
 use JeffersonGoncalves\IpReputation\Exceptions\QuotaExceeded;
 
@@ -18,6 +25,17 @@ use JeffersonGoncalves\IpReputation\Exceptions\QuotaExceeded;
  */
 class IpReputation extends Manager
 {
+    /** @var array<string, class-string<HttpDriver>> bundled drivers by config name */
+    public const DRIVERS = [
+        'virustotal' => VirusTotalDriver::class,
+        'abuseipdb' => AbuseIpDbDriver::class,
+        'greynoise' => GreyNoiseDriver::class,
+        'otx' => OtxDriver::class,
+        'shodan' => ShodanDriver::class,
+        'ipqualityscore' => IpQualityScoreDriver::class,
+        'crowdsec' => CrowdSecDriver::class,
+    ];
+
     public function getDefaultDriver(): string
     {
         return (string) $this->config->get('ip-reputation.driver', 'virustotal');
@@ -75,17 +93,21 @@ class IpReputation extends Manager
         return parent::driver($driver);
     }
 
-    protected function createVirustotalDriver(): VirusTotalDriver
+    /** extend() wins, then the bundled drivers, each with its own quota counters. */
+    protected function createDriver($driver)
     {
-        /** @var array{api_key?: string|null, base_url?: string, timeout?: int, limits?: array<string, int|null>} $config */
-        $config = (array) $this->config->get('ip-reputation.drivers.virustotal', []);
+        if (isset($this->customCreators[$driver]) || ! isset(self::DRIVERS[$driver])) {
+            return parent::createDriver($driver);
+        }
 
-        return new VirusTotalDriver(
-            http: $this->container->make(Http::class),
-            quota: new Quota($this->cache(), 'virustotal', $config['limits'] ?? []),
-            apiKey: $config['api_key'] ?? null,
-            baseUrl: $config['base_url'] ?? 'https://www.virustotal.com/api/v3',
-            timeout: (int) ($config['timeout'] ?? 10),
+        $config = (array) $this->config->get("ip-reputation.drivers.{$driver}", []);
+        $class = self::DRIVERS[$driver];
+
+        return new $class(
+            $this->container->make(Http::class),
+            new Quota($this->cache(), $driver, (array) ($config['limits'] ?? [])),
+            $driver,
+            $config,
         );
     }
 

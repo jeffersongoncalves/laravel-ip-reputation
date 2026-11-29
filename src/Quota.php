@@ -52,6 +52,16 @@ class Quota
         }
     }
 
+    /**
+     * Another set of counters in the same cache, e.g. a provider's report quota.
+     *
+     * @param  array<string, int|null>  $limits
+     */
+    public function sibling(string $provider, array $limits): self
+    {
+        return new self($this->cache, $provider, $limits);
+    }
+
     /** The provider said a window is full (HTTP 429): stop asking until it resets. */
     public function exhaust(string $window): void
     {
