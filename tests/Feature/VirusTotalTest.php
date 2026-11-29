@@ -114,7 +114,7 @@ it('needs an API key', function () {
     config()->set('ip-reputation.drivers.virustotal.api_key', null);
     Http::fake();
 
-    expect(fn () => IpReputation::check('1.2.3.4'))->toThrow(RuntimeException::class, 'VIRUSTOTAL_API_KEY');
+    expect(fn () => IpReputation::check('1.2.3.4'))->toThrow(RuntimeException::class, 'virustotal API key missing');
 });
 
 it('prints a report from the command', function () {

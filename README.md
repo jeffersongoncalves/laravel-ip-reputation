@@ -13,7 +13,7 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/jeffersongoncalves/laravel-ip-reputation.svg?style=flat-square)](https://packagist.org/packages/jeffersongoncalves/laravel-ip-reputation)
 [![License](https://img.shields.io/github/license/jeffersongoncalves/laravel-ip-reputation?style=flat-square)](LICENSE.md)
 
-Check the health of an IP address from Laravel. Ships a [VirusTotal](https://docs.virustotal.com/reference/ip-info) driver that **respects the free-tier limits on its own** (4 lookups/min, 500/day, 15.5K/month), **caches results** so repeat checks cost nothing, and refuses private addresses before spending a lookup.
+Check the health of an IP address from Laravel against **VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, Shodan InternetDB, IPQualityScore and CrowdSec**, all answering with the same `Reputation` object. Each driver **respects its free-tier limits on its own** (e.g. VirusTotal: 4 lookups/min, 500/day, 15.5K/month), results are **cached** so repeat checks cost nothing, and private addresses are refused before a lookup is spent.
 
 ## Installation
 
@@ -21,11 +21,47 @@ Check the health of an IP address from Laravel. Ships a [VirusTotal](https://doc
 composer require jeffersongoncalves/laravel-ip-reputation
 ```
 
-Add your key ([VirusTotal → API key](https://www.virustotal.com/gui/my-apikey)):
+Pick a default driver and add its key:
 
 ```dotenv
+IP_REPUTATION_DRIVER=virustotal
 VIRUSTOTAL_API_KEY=your-key
 ```
+
+## Drivers
+
+| Driver | Key (`.env`) | Free tier (default `limits`) | `malicious` / `suspicious` | `score` |
+| --- | --- | --- | --- | --- |
+| `virustotal` | `VIRUSTOTAL_API_KEY` | 4/min, 500/day, 15.5K/month | antivirus engines flagging it | community reputation, negative = bad |
+| `abuseipdb` | `ABUSEIPDB_API_KEY` | 1,000 checks/day (+1,000 reports/day) | 1 from `threshold` (75) / 1 below it | `abuseConfidenceScore` 0–100 |
+| `greynoise` | `GREYNOISE_API_KEY` | not published: set yours | `classification` malicious / suspicious; benign and known business services = harmless | — |
+| `otx` | `OTX_API_KEY` | not published: set yours | threat pulses listing it (0 when OTX allowlists the IP) | OTX `reputation` |
+| `shodan` | none (InternetDB, non-commercial) | not published | 1 with a tag in `malicious_tags` / one per known CVE | — |
+| `ipqualityscore` | `IPQUALITYSCORE_API_KEY` | 1,000 lookups (`per_month`) | 1 from `threshold` (90) / 1 from `suspicious_threshold` (75) | `fraud_score` 0–100 |
+| `crowdsec` | `CROWDSEC_CTI_API_KEY` | not published: set yours | CTI `reputation` malicious / suspicious; safe, known = harmless | `scores.overall.total` 0–5 |
+
+`tags` carries what each provider adds: Tor/VPN/proxy flags, GreyNoise and CrowdSec behaviors, AbuseIPDB usage type and report count, Shodan's open ports and CVEs. An IP a provider has never seen (a `404`) is a clean result, not an error.
+
+Where a provider doesn't publish its free limits the defaults are `null`: a `429` still stops the calls until its `Retry-After`, and you can set your plan's numbers under `drivers.<name>.limits`.
+
+Check one IP against another driver than the default:
+
+```php
+IpReputation::check('1.2.3.4', driver: 'abuseipdb');
+```
+
+### Reporting to AbuseIPDB
+
+```php
+use JeffersonGoncalves\IpReputation\Drivers\AbuseIpDbDriver;
+
+$abuseipdb = IpReputation::driver('abuseipdb');
+
+$abuseipdb->report('1.2.3.4', [AbuseIpDbDriver::WEB_APP_ATTACK, AbuseIpDbDriver::BAD_WEB_BOT], 'GET /.env');
+// returns the IP's new abuse confidence score
+```
+
+Reports spend `report_limits`, not the check quota. AbuseIPDB takes the same IP once per 15 minutes; a refused report throws `QuotaExceeded`. The comment is public: never put personal data in it.
 
 Publish the config (optional):
 
@@ -82,7 +118,7 @@ Prints the verdict, every field and the quota left.
 
 ## Quota
 
-Counters are kept in the cache in calendar windows: the current minute, the UTC day (VirusTotal resets its daily quota at 00:00 UTC) and the UTC month. A call that would cross any limit is refused **before** it reaches the API and doesn't count. A `429` from VirusTotal marks the current minute as spent.
+Counters are kept in the cache in calendar windows: the current minute, the UTC day (VirusTotal resets its daily quota at 00:00 UTC) and the UTC month. A call that would cross any limit is refused **before** it reaches the API and doesn't count. Each driver has its own counters. A `429` marks the window the provider most likely means as spent (the minute for VirusTotal, the day for AbuseIPDB) and throws `QuotaExceeded` with the provider's `Retry-After` when it sends one.
 
 With a premium key, raise or remove the limits (`null` = unlimited):
 
@@ -103,18 +139,21 @@ Several servers sharing one key? Point `IP_REPUTATION_CACHE_STORE` at a shared s
 | `driver` | `IP_REPUTATION_DRIVER` | `virustotal` |
 | `cache_ttl` | `IP_REPUTATION_CACHE_TTL` | `86400` (one day) |
 | `cache_store` | `IP_REPUTATION_CACHE_STORE` | default store |
-| `drivers.virustotal.api_key` | `VIRUSTOTAL_API_KEY` | — |
-| `drivers.virustotal.timeout` | `VIRUSTOTAL_TIMEOUT` | `10` |
-| `drivers.virustotal.limits` | — | 4 / 500 / 15500 |
+| `drivers.<name>.api_key` | see [Drivers](#drivers) | — |
+| `drivers.<name>.timeout` | `<NAME>_TIMEOUT` | `10` |
+| `drivers.<name>.limits` | — | the free tier, see [Drivers](#drivers) |
+| `drivers.abuseipdb.threshold` / `max_age_days` / `report_limits` | — | `75` / `90` / 1000 a day |
+| `drivers.ipqualityscore.threshold` / `suspicious_threshold` / `strictness` | — | `90` / `75` / `0` |
+| `drivers.shodan.malicious_tags` | — | `compromised`, `malware`, `c2` |
 
 ## Custom drivers
 
-Implement `JeffersonGoncalves\IpReputation\Contracts\Driver` and register it:
+Implement `JeffersonGoncalves\IpReputation\Contracts\Driver` (or extend `Drivers\HttpDriver` for the quota, 429 and 404 handling) and register it:
 
 ```php
-IpReputation::extend('abuseipdb', fn ($app) => new AbuseIpDbDriver(...));
+IpReputation::extend('mine', fn ($app) => new MyDriver(...));
 
-IpReputation::check('1.2.3.4', driver: 'abuseipdb');
+IpReputation::check('1.2.3.4', driver: 'mine');
 ```
 
 ## Testing

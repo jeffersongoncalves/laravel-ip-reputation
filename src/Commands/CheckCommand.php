@@ -34,7 +34,11 @@ class CheckCommand extends Command
 
         foreach ($reputation->toArray() as $field => $value) {
             if ($field !== 'ip' && $field !== 'verdict') {
-                $this->components->twoColumnDetail($field, $value === null ? '-' : (string) $value);
+                $this->components->twoColumnDetail($field, match (true) {
+                    $value === null, $value === [] => '-',
+                    is_array($value) => implode(', ', $value),
+                    default => (string) $value,
+                });
             }
         }
 
