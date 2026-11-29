@@ -1,3 +1,5 @@
 <?php
 
-uses(JeffersonGoncalves\IpReputation\Tests\TestCase::class)->in('Feature', 'Unit');
+use JeffersonGoncalves\IpReputation\Tests\TestCase;
+
+uses(TestCase::class)->in('Feature', 'Unit');

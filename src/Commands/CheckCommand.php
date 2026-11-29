@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace JeffersonGoncalves\IpReputation\Commands;
+
+use Illuminate\Console\Command;
+use InvalidArgumentException;
+use JeffersonGoncalves\IpReputation\Exceptions\QuotaExceeded;
+use JeffersonGoncalves\IpReputation\IpReputation;
+
+class CheckCommand extends Command
+{
+    protected $signature = 'ip-reputation:check {ip : public IPv4 or IPv6 address} {--fresh : skip the cache} {--driver= : driver, default from config}';
+
+    protected $description = 'Show the reputation of an IP address and the quota left';
+
+    public function handle(IpReputation $reputations): int
+    {
+        $driver = $this->option('driver') ?: null;
+
+        try {
+            $reputation = $reputations->check((string) $this->argument('ip'), (bool) $this->option('fresh'), $driver);
+        } catch (InvalidArgumentException|QuotaExceeded $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $this->components->twoColumnDetail('<options=bold>'.$reputation->ip.'</>', strtoupper($reputation->verdict()));
+
+        foreach ($reputation->toArray() as $field => $value) {
+            if ($field !== 'ip' && $field !== 'verdict') {
+                $this->components->twoColumnDetail($field, $value === null ? '-' : (string) $value);
+            }
+        }
+
+        foreach ($reputations->driver($driver)->quota()?->remaining() ?? [] as $window => $left) {
+            $this->components->twoColumnDetail("quota left {$window}", $left === null ? 'unlimited' : (string) $left);
+        }
+
+        return self::SUCCESS;
+    }
+}
