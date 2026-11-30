@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.2.0 - 2026-11-30
+
+`IpReputation::network($ip)` returns where an IP sits on the internet, from RIPEstat (free, no key), cached for a week:
+
+- `prefix` — the announced BGP prefix holding the IP
+- `asn` / `asName` — the origin AS and its holder
+- `registryCountry` / `registryBlock` — the country the address block is registered to, and that block
+
+The registry country is what geo-IP blocklists go by, not where the server stands: a São Paulo VPS on a Lithuanian host reads `LT`. New `network` config block (`base_url`, `sourceapp`, `timeout`, `cache_ttl`).
+
 ## 1.1.0 - 2026-11-29
 
 Six drivers next to VirusTotal, all answering with the same `Reputation`:
