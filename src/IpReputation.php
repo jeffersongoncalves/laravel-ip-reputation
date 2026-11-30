@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace JeffersonGoncalves\IpReputation;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\Factory as Http;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Manager;
 use InvalidArgumentException;
 use JeffersonGoncalves\IpReputation\Contracts\Driver;
@@ -74,6 +76,50 @@ class IpReputation extends Manager
         $cached = $this->cache()->get("ip-reputation:result:{$driver}:{$ip}");
 
         return is_array($cached) ? Reputation::fromArray($cached) : null;
+    }
+
+    /**
+     * BGP prefix, origin AS and registry country of one public IP, from
+     * RIPEstat (no key). Cached for network.cache_ttl; $fresh skips the cache.
+     *
+     * @throws InvalidArgumentException for anything but a public IPv4/IPv6 address
+     * @throws RequestException when RIPEstat fails
+     */
+    public function network(string $ip, bool $fresh = false): Network
+    {
+        if (! self::isPublic($ip)) {
+            throw new InvalidArgumentException("[{$ip}] is not a public IP address.");
+        }
+
+        $key = "ip-reputation:network:{$ip}";
+
+        if (! $fresh && is_array($cached = $this->cache()->get($key))) {
+            return Network::fromArray($cached);
+        }
+
+        $config = (array) $this->config->get('ip-reputation.network', []);
+        $base = rtrim((string) ($config['base_url'] ?? 'https://stat.ripe.net/data'), '/');
+        $query = array_filter(['resource' => $ip, 'sourceapp' => $config['sourceapp'] ?? null]);
+        $client = fn () => $this->container->make(Http::class)->acceptJson()->timeout((int) ($config['timeout'] ?? 10));
+
+        $prefix = (array) $client()->get("{$base}/prefix-overview/data.json", $query)->throw()->json('data', []);
+        $geo = (array) ($client()->get("{$base}/rir-geo/data.json", $query)->throw()->json('data.located_resources.0') ?? []);
+        $as = (array) ($prefix['asns'][0] ?? []);
+
+        $network = new Network(
+            ip: $ip,
+            announced: (bool) ($prefix['announced'] ?? false),
+            prefix: isset($prefix['resource']) && ($prefix['announced'] ?? false) ? (string) $prefix['resource'] : null,
+            asn: isset($as['asn']) ? (int) $as['asn'] : null,
+            asName: isset($as['holder']) ? (string) $as['holder'] : null,
+            registryCountry: isset($geo['location']) ? (string) $geo['location'] : null,
+            registryBlock: isset($geo['resource']) ? (string) $geo['resource'] : null,
+            checkedAt: CarbonImmutable::now(),
+        );
+
+        $this->cache()->put($key, $network->toArray(), (int) ($config['cache_ttl'] ?? 604800));
+
+        return $network;
     }
 
     /** Whether the driver can take one more lookup right now. */

@@ -107,6 +107,22 @@ $reputation->toArray();
 - `JeffersonGoncalves\IpReputation\Exceptions\QuotaExceeded` when a window is full. It carries `window` (`per_minute`, `per_day`, `per_month`) and `retryAfter` in seconds, so a queued job can `release($e->retryAfter)`.
 - `Illuminate\Http\Client\RequestException` for other API errors.
 
+### Network (BGP and registry)
+
+`network()` tells where an IP sits on the internet, from [RIPEstat](https://stat.ripe.net/docs/data-api/) (free, no key), cached for a week:
+
+```php
+$network = IpReputation::network('72.60.149.85');
+
+$network->prefix;          // '72.60.149.0/24'  announced BGP prefix
+$network->asn;             // 47583
+$network->asName;          // 'AS-HOSTINGER Hostinger Operations UAB'
+$network->registryCountry; // 'LT'  country the block is registered to
+$network->registryBlock;   // '72.60.0.0/16'
+```
+
+`registryCountry` is what country blocklists go by, not where the server stands: the IP above is a São Paulo VPS, yet geo-IP by registry reads Lithuania. It throws `InvalidArgumentException` for a non-public address and `RequestException` when RIPEstat fails.
+
 ### Command
 
 ```bash

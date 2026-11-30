@@ -20,6 +20,18 @@ return [
     'cache_store' => env('IP_REPUTATION_CACHE_STORE'),
 
     /*
+    | IpReputation::network(): BGP prefix, origin AS and registry country
+    | from RIPEstat, free and without a key. sourceapp names your app to
+    | RIPE (asked of heavy users). Routing moves slowly: a week of cache.
+    */
+    'network' => [
+        'base_url' => env('IP_REPUTATION_RIPESTAT_URL', 'https://stat.ripe.net/data'),
+        'sourceapp' => env('IP_REPUTATION_RIPESTAT_SOURCEAPP'),
+        'timeout' => (int) env('IP_REPUTATION_RIPESTAT_TIMEOUT', 10),
+        'cache_ttl' => (int) env('IP_REPUTATION_NETWORK_CACHE_TTL', 604800),
+    ],
+
+    /*
     | Each driver: api_key, optional base_url and timeout, and limits per
     | minute / UTC day / UTC month (null = no limit of ours; a 429 still
     | stops the calls until its Retry-After). Defaults are each free plan
