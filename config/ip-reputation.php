@@ -4,8 +4,9 @@ return [
 
     /*
     | Driver used by IpReputation::check() when none is given: virustotal,
-    | abuseipdb, greynoise, otx, shodan, ipqualityscore or crowdsec. Add your
-    | own with IpReputation::extend('name', fn ($app) => new MyDriver).
+    | abuseipdb, greynoise, otx, shodan, ipqualityscore, crowdsec or
+    | vpndetection. Add your own with
+    | IpReputation::extend('name', fn ($app) => new MyDriver).
     */
     'driver' => env('IP_REPUTATION_DRIVER', 'virustotal'),
 
@@ -86,6 +87,14 @@ return [
         'crowdsec' => [
             'api_key' => env('CROWDSEC_CTI_API_KEY'),
             'timeout' => (int) env('CROWDSEC_TIMEOUT', 10),
+            'limits' => ['per_minute' => null, 'per_day' => null, 'per_month' => null],
+        ],
+
+        // Key: app.vpndetection.io/auth/signup. Terms and privacy: vpndetection.io/terms, vpndetection.io/privacy.
+        'vpndetection' => [
+            'api_key' => env('VPNDETECTION_API_KEY'),
+            'timeout' => (int) env('VPNDETECTION_TIMEOUT', 10),
+            'suspicious_tags' => ['vpn', 'tor', 'proxy'], // also: relay, hosting
             'limits' => ['per_minute' => null, 'per_day' => null, 'per_month' => null],
         ],
 

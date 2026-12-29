@@ -13,7 +13,7 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/jeffersongoncalves/laravel-ip-reputation.svg?style=flat-square)](https://packagist.org/packages/jeffersongoncalves/laravel-ip-reputation)
 [![License](https://img.shields.io/github/license/jeffersongoncalves/laravel-ip-reputation?style=flat-square)](LICENSE.md)
 
-Check the health of an IP address from Laravel against **VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, Shodan InternetDB, IPQualityScore and CrowdSec**, all answering with the same `Reputation` object. Each driver **respects its free-tier limits on its own** (e.g. VirusTotal: 4 lookups/min, 500/day, 15.5K/month), results are **cached** so repeat checks cost nothing, and private addresses are refused before a lookup is spent.
+Check the health of an IP address from Laravel against **VirusTotal, AbuseIPDB, GreyNoise, AlienVault OTX, Shodan InternetDB, IPQualityScore, CrowdSec and VPNDetection**, all answering with the same `Reputation` object. Each driver **respects its free-tier limits on its own** (e.g. VirusTotal: 4 lookups/min, 500/day, 15.5K/month), results are **cached** so repeat checks cost nothing, and private addresses are refused before a lookup is spent.
 
 ## Installation
 
@@ -39,6 +39,7 @@ VIRUSTOTAL_API_KEY=your-key
 | `shodan` | none (InternetDB, non-commercial) | not published | 1 with a tag in `malicious_tags` / one per known CVE | — |
 | `ipqualityscore` | `IPQUALITYSCORE_API_KEY` | 1,000 lookups (`per_month`) | 1 from `threshold` (90) / 1 from `suspicious_threshold` (75) | `fraud_score` 0–100 |
 | `crowdsec` | `CROWDSEC_CTI_API_KEY` | not published: set yours | CTI `reputation` malicious / suspicious; safe, known = harmless | `scores.overall.total` 0–5 |
+| `vpndetection` | `VPNDETECTION_API_KEY` | [by plan](https://vpndetection.io/pricing): set yours | never / 1 with a tag in `suspicious_tags` | — |
 
 `tags` carries what each provider adds: Tor/VPN/proxy flags, GreyNoise and CrowdSec behaviors, AbuseIPDB usage type and report count, Shodan's open ports and CVEs. An IP a provider has never seen (a `404`) is a clean result, not an error.
 
@@ -161,6 +162,7 @@ Several servers sharing one key? Point `IP_REPUTATION_CACHE_STORE` at a shared s
 | `drivers.abuseipdb.threshold` / `max_age_days` / `report_limits` | — | `75` / `90` / 1000 a day |
 | `drivers.ipqualityscore.threshold` / `suspicious_threshold` / `strictness` | — | `90` / `75` / `0` |
 | `drivers.shodan.malicious_tags` | — | `compromised`, `malware`, `c2` |
+| `drivers.vpndetection.suspicious_tags` | — | `vpn`, `tor`, `proxy` (a paid key adds the proxy and hosting tags) |
 
 ## Custom drivers
 

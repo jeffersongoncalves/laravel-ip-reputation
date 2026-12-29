@@ -9,7 +9,7 @@ use JeffersonGoncalves\IpReputation\Facades\IpReputation;
 use JeffersonGoncalves\IpReputation\Reputation;
 
 beforeEach(function () {
-    foreach (['abuseipdb', 'greynoise', 'otx', 'ipqualityscore', 'crowdsec'] as $driver) {
+    foreach (['abuseipdb', 'greynoise', 'otx', 'ipqualityscore', 'crowdsec', 'vpndetection'] as $driver) {
         config()->set("ip-reputation.drivers.{$driver}.api_key", "{$driver}-key");
     }
 });
@@ -69,6 +69,14 @@ it('maps each provider into one Reputation', function (string $driver, string $u
         'scores' => ['overall' => ['total' => 4]],
     ], 'x-api-key', ['malicious' => 1, 'score' => 4, 'network' => '1.2.3.0/24', 'tags' => ['http:scan', 'community-blocklist']],
         Reputation::VERDICT_MALICIOUS],
+
+    'vpndetection' => ['vpndetection', 'api.vpndetection.io/1.2.3.4', [
+        'ip' => '1.2.3.4', 'is_bogon' => false, 'is_vpn' => true, 'is_relay' => false, 'is_tor' => false, 'is_anycast' => false,
+        'location' => ['continent' => 'EU', 'country' => 'AT', 'country_name' => 'Austria'],
+        'asn' => ['asn' => 64500, 'name' => 'ACME', 'domain' => 'example.com', 'prefix' => '1.2.3.0/24', 'country' => 'RO'],
+    ], '', ['malicious' => 0, 'suspicious' => 1, 'score' => null, 'country' => 'AT', 'asn' => 64500, 'as_owner' => 'ACME',
+        'network' => '1.2.3.0/24', 'tags' => ['vpn']],
+        Reputation::VERDICT_SUSPICIOUS],
 ]);
 
 it('reads an IP the provider never saw as clean', function (string $driver, string $url) {
@@ -108,6 +116,48 @@ it('turns IPQualityScore running out of credits into QuotaExceeded', function ()
 
     expect(fn () => IpReputation::check('1.2.3.4', driver: 'ipqualityscore'))->toThrow(QuotaExceeded::class, 'per_month')
         ->and(IpReputation::available('ipqualityscore'))->toBeFalse();
+});
+
+it('tells VPNDetection flags apart from a clean IP', function (array $flags, array $tags, string $verdict) {
+    Http::fake(['api.vpndetection.io/*' => Http::response([
+        'ip' => '1.2.3.4', 'is_vpn' => false, 'is_relay' => false, 'is_tor' => false, 'location' => ['country' => ''], 'asn' => ['asn' => 0, 'name' => ''],
+        ...$flags,
+    ])]);
+
+    $reputation = IpReputation::check('1.2.3.4', driver: 'vpndetection');
+
+    expect($reputation->tags)->toBe($tags)
+        ->and($reputation->verdict())->toBe($verdict)
+        ->and($reputation->country)->toBeNull()
+        ->and($reputation->asn)->toBeNull();
+
+    Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer vpndetection-key'));
+})->with([
+    'nothing' => [[], [], Reputation::VERDICT_CLEAN],
+    'tor' => [['is_tor' => true], ['tor'], Reputation::VERDICT_SUSPICIOUS],
+    'a privacy relay' => [['is_relay' => true], ['relay'], Reputation::VERDICT_CLEAN],
+    'two kinds of proxy' => [['is_resproxy' => true, 'is_pubproxy' => true], ['proxy'], Reputation::VERDICT_SUSPICIOUS],
+    'a server' => [['is_hosting' => true], ['hosting'], Reputation::VERDICT_CLEAN],
+]);
+
+it('lets the config choose which VPNDetection tags are suspicious', function () {
+    config()->set('ip-reputation.drivers.vpndetection.suspicious_tags', ['tor']);
+    Http::fake(['api.vpndetection.io/*' => Http::response(['is_vpn' => true])]);
+
+    expect(IpReputation::check('1.2.3.4', driver: 'vpndetection')->verdict())->toBe(Reputation::VERDICT_CLEAN);
+});
+
+it('never caches a VPNDetection answer without the VPN flag as clean', function () {
+    Http::fake(['api.vpndetection.io/*' => Http::response(['ip' => '1.2.3.4', 'is_tor' => false])]);
+
+    expect(fn () => IpReputation::check('1.2.3.4', driver: 'vpndetection'))->toThrow(RuntimeException::class, 'without is_vpn')
+        ->and(IpReputation::cached('1.2.3.4', 'vpndetection'))->toBeNull();
+});
+
+it('asks VPNDetection again the next day once its quota is spent', function () {
+    Http::fake(['api.vpndetection.io/*' => Http::response(['error' => 'quota exceeded'], 429)]);
+
+    expect(fn () => IpReputation::check('1.2.3.4', driver: 'vpndetection'))->toThrow(QuotaExceeded::class, 'per_day');
 });
 
 it('uses the Retry-After of a 429 when the provider sends one', function () {
