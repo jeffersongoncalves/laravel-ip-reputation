@@ -19,6 +19,7 @@ use JeffersonGoncalves\IpReputation\Drivers\IpQualityScoreDriver;
 use JeffersonGoncalves\IpReputation\Drivers\OtxDriver;
 use JeffersonGoncalves\IpReputation\Drivers\ShodanDriver;
 use JeffersonGoncalves\IpReputation\Drivers\VirusTotalDriver;
+use JeffersonGoncalves\IpReputation\Drivers\VpnDetectionDriver;
 use JeffersonGoncalves\IpReputation\Exceptions\QuotaExceeded;
 
 /**
@@ -36,6 +37,7 @@ class IpReputation extends Manager
         'shodan' => ShodanDriver::class,
         'ipqualityscore' => IpQualityScoreDriver::class,
         'crowdsec' => CrowdSecDriver::class,
+        'vpndetection' => VpnDetectionDriver::class,
     ];
 
     public function getDefaultDriver(): string
